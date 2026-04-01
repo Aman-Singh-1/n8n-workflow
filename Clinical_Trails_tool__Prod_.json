@@ -1,0 +1,318 @@
+{
+  "name": "Clinical Trails tool (Prod)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "2f533bcc-1201-4fbf-ad9b-3a9891e80aa6",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        1500
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5a972624-3ef6-41ae-8818-55d9b3f852ed",
+              "name": "=query",
+              "value": "={{ $json.query.query}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "41604778-c7d0-493f-be1c-11d70c5a4087",
+      "name": "Edit Fields2",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        160,
+        1500
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract the trials from the response\nconst trials = $json[\"studies\"] || [];\n\n// Check if any trials were returned\nif (trials.length === 0) {\n  return [{ json: { message: \"No clinical trials found for the query.\" } }];\n}\n\n// Helper function to safely extract nested fields\nconst getValue = (path, defaultValue = \"N/A\") => {\n  return path ? path : defaultValue;\n};\n\n// Format each trial into a detailed string for individual summarization\nconst formattedTrials = trials.map((trial, index) => {\n  const protocolSection = trial.protocolSection || {};\n  const identificationModule = protocolSection.identificationModule || {};\n  const statusModule = protocolSection.statusModule || {};\n  const descriptionModule = protocolSection.descriptionModule || {};\n  const conditionsModule = protocolSection.conditionsModule || {};\n  const designModule = protocolSection.designModule || {};\n  const outcomesModule = protocolSection.outcomesModule || {};\n  const eligibilityModule = protocolSection.eligibilityModule || {};\n  const contactsLocationsModule = protocolSection.contactsLocationsModule || {};\n\n  // Build a single text block for each study\n  const studyText = `\nStudy ${index + 1}:\n- NCT ID: ${getValue(identificationModule.nctId)}\n- Title: ${getValue(identificationModule.briefTitle)}\n- Status: ${getValue(statusModule.overallStatus)}\n\nBrief Summary:\n${getValue(descriptionModule.briefSummary)}\n\nConditions:\n${(conditionsModule.conditions?.join(\", \")) || \"N/A\"}\n\nInterventions:\n${(protocolSection.armsInterventionsModule?.interventions || []).map(intervention => `  - ${getValue(intervention.type)}: ${getValue(intervention.name)} (${getValue(intervention.description)})`).join(\"\\n\") || \"N/A\"}\n\nEligibility:\n${getValue(eligibilityModule.eligibilityCriteria)}\n- Minimum Age: ${getValue(eligibilityModule.minimumAge)}\n- Maximum Age: ${getValue(eligibilityModule.maximumAge)}\n- Gender: ${getValue(eligibilityModule.sex)}\n\nReferences:\n${(protocolSection.referencesModule?.references || []).map(ref => `  - PMID: ${getValue(ref.pmid)} - ${getValue(ref.citation)}`).join(\"\\n\") || \"N/A\"}\n\nTrial Link: https://clinicaltrials.gov/ct2/show/${getValue(identificationModule.nctId)}\n------------------------------------------------------------\n`;\n\n  return {\n    studyText: studyText,  \n    \"Start Date\": getValue(statusModule.startDateStruct?.date),\n    \"Primary Completion Date\": getValue(statusModule.primaryCompletionDateStruct?.date),\n    \"Completion Date\": getValue(statusModule.completionDateStruct?.date),\n    NCTId: getValue(identificationModule.nctId),\n    Title: getValue(identificationModule.briefTitle),\n    Status: getValue(statusModule.overallStatus),\n    TrialLink: `https://clinicaltrials.gov/ct2/show/${getValue(identificationModule.nctId)}`\n  };\n});\n\n// Return formatted trials, each ready for individual summarization\nreturn formattedTrials.map(trial => ({ json: trial }));\n"
+      },
+      "id": "bde0f48c-ed63-4ed9-9ea5-f78d0a38ad9e",
+      "name": "Code",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        1500
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://clinicaltrials.gov/api/v2/studies",
+        "sendQuery": true,
+        "specifyQuery": "json",
+        "jsonQuery": "={\n  \"query.cond\": \"{{ $json.output['query.cond'] }}\",\n  \"format\": \"json\",\n  \"query.term\": \"{{ $json.output['query.term'] }}\",\n  \"pageSize\": 10,\n\"postFilter.advanced\": \"AREA[StartDate]RANGE[2012, 2025]\",\n\"sort\": \"@relevance\",\n  \"filter.advanced\": \"AREA[MaximumAge]RANGE[2 years, 18 years]\",\n    \"fields\": \"NCTId|BriefSummary|Condition|OverallStatus|SecondaryOutcomeDescription|PrimaryOutcomeDescription|MaximumAge|StartDate|CompletionDate|LastUpdatePostDate|BriefTitle|InterventionArmGroupLabel\"\n\n}\n",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1695f949-38c5-48b1-891a-2b83305a9ef2",
+      "name": "HTTP Request1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        360,
+        1500
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $json.NCTId }}"
+            },
+            {
+              "name": "resultType",
+              "value": "core"
+            },
+            {
+              "name": "pageSize",
+              "value": "5"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "83a83470-693d-45f2-b83a-c3d5db09e19b",
+      "name": "HTTP Request3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        840,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Initialize the array to hold processed results\nconst extractedData = [];\n\n// Iterate over each item (PMC API response for each NCT ID)\nitems.forEach(item => {\n  const data = item.json;\n\n  // Extract the resultList array\n  const results = data.resultList?.result || [];\n\n  if (results.length > 0) {\n    // Get the first result from the resultList\n    const article = results[0];\n\n    // Extract the required fields\n    const pmid = article.pmid || \"N/A\";\n    const title = article.title || \"N/A\";\n    const year = article.pubYear || \"N/A\";\n    const doi = article.doi ? `https://doi.org/${article.doi}` : \"N/A\";\n    const abstract = article.abstractText || \"N/A\";\n\n    // Prepare the extracted data, excluding fields with \"N/A\"\n    const articleData = {\n      PMID: pmid,\n      Title: title,\n      Year: year,\n      DOI_URL: doi,\n      Abstract: abstract\n    };\n\n    // Filter out \"N/A\" fields\n    const filteredData = Object.fromEntries(\n      Object.entries(articleData).filter(([_, value]) => value !== \"N/A\")\n    );\n\n    extractedData.push({ json: filteredData });\n  } else {\n    // No article found, push an empty object\n    extractedData.push({ json: {} });\n  }\n});\n\n// Return the processed data\nreturn extractedData;\n"
+      },
+      "id": "33750689-de09-4d97-a763-863207c6b815",
+      "name": "Code5",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5bc385ee-0adf-4eb9-ad18-ed5a84f7cefd",
+              "name": "response",
+              "value": "={{ $json.studyText }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "60ee55e3-6402-49cb-aa4d-4476acd2cbd6",
+      "name": "Edit Fields3",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1660,
+        1520
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "1423adb5-243b-4d8c-8d9f-3e7169533b3d",
+      "name": "Merge1",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1240,
+        1520
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "studyText"
+            },
+            {
+              "fieldToAggregate": "Completion Date"
+            },
+            {
+              "fieldToAggregate": "Start Date"
+            },
+            {
+              "fieldToAggregate": "Primary Completion Date"
+            },
+            {
+              "fieldToAggregate": "NCTId"
+            },
+            {
+              "fieldToAggregate": "Title"
+            },
+            {
+              "fieldToAggregate": "TrialLink"
+            },
+            {
+              "fieldToAggregate": "DOI_URL"
+            },
+            {
+              "fieldToAggregate": "Year"
+            },
+            {
+              "fieldToAggregate": "PMID"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8f71234a-bafd-4ff5-9ea6-549b12315c6a",
+      "name": "Aggregate",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1460,
+        1520
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Edit Fields2": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request3",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request3": {
+      "main": [
+        [
+          {
+            "node": "Code5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code5": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "17d8bb2d-6a7a-4239-ad1f-c44218d0962d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "367dd4dee824b82a6d0329632c200d1127606d701e89cdfd6547548eb95ec524"
+  },
+  "id": "gx5GGMUajGIvyimj",
+  "tags": []
+}

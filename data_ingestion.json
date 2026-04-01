@@ -1,0 +1,478 @@
+{
+  "name": "data ingestion",
+  "nodes": [
+    {
+      "parameters": {
+        "bucketName": "textbook-repository",
+        "fileKey": "test-data/r1.pdf"
+      },
+      "id": "aed1a5d1-a0cd-43a4-b394-07c3e32acda5",
+      "name": "AWS S3",
+      "type": "n8n-nodes-base.awsS3",
+      "typeVersion": 2,
+      "position": [
+        440,
+        240
+      ],
+      "credentials": {
+        "aws": {
+          "id": "NV26lRZXqOJ9PQ8x",
+          "name": "data ingestion"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "intfloat/e5-large-v2",
+        "options": {
+          "endpointUrl": ""
+        }
+      },
+      "id": "f751388a-8fe9-46dd-b2a6-bc0f8178e7b8",
+      "name": "Embeddings HuggingFace Inference",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        460
+      ],
+      "credentials": {
+        "huggingFaceApi": {
+          "id": "MbzgKof4AufEhyCg",
+          "name": "HuggingFaceApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "ccc1d8b9-d23f-4966-963b-1a8df5b63f46",
+      "name": "Default Data Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1,
+      "position": [
+        2780,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "chunkOverlap": 200,
+        "options": {
+          "splitCode": "markdown"
+        }
+      },
+      "id": "51832bc6-5147-4d3e-a00d-c9198613d31d",
+      "name": "Recursive Character Text Splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        3080,
+        780
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8b8783c8-5e7a-4476-b0db-a7efac810464",
+      "name": "When clicking ‘Test workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        120,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks"
+            }
+          ]
+        }
+      },
+      "id": "86b73b8e-20d7-47c6-8ecc-7313d27b465c",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "db",
+              "value": "pubmed"
+            },
+            {
+              "name": "retmax",
+              "value": "10"
+            },
+            {
+              "name": "retmode",
+              "value": "json"
+            },
+            {
+              "name": "sort",
+              "value": "relevance"
+            },
+            {
+              "name": "term",
+              "value": "phychiatry"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5aeb6cbf-0321-446d-8bd4-0455ab0347ed",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "db",
+              "value": "pubmed"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.pubmed_id }}"
+            },
+            {
+              "name": "retmode",
+              "value": "xml"
+            },
+            {
+              "name": "rettype",
+              "value": "abstract"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1
+            }
+          }
+        }
+      },
+      "id": "e4230afa-c6c6-4cca-b924-e009b1522139",
+      "name": "HTTP Request1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        820,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Make sure we're working with an array of items\nif (!Array.isArray(items)) {\n  throw new Error('Input data must be an array of PubMed articles');\n}\n\nconst extractedArticles = [];\n\n// Iterate through the input items\nitems.forEach((item, index) => {\n  // Try to handle different possible input structures\n  let results = [];\n  \n  if (item.json) {\n    if (item.json.resultList) {\n      if (Array.isArray(item.json.resultList)) {\n        results = item.json.resultList;\n      } else if (item.json.resultList.result) {\n        if (Array.isArray(item.json.resultList.result)) {\n          results = item.json.resultList.result;\n        } else {\n          // Handle case where result is a single object\n          results = [item.json.resultList.result];\n        }\n      }\n    } else if (Array.isArray(item.json)) {\n      results = item.json;\n    } else {\n      results = [item.json];\n    }\n  } else {\n    results = [item];\n  }\n  \n  // Process each article\n  results.forEach(article => {\n    // Skip articles that don't have at least a title or PMID\n    if (!article.title && !article.pmid) {\n      return;\n    }\n    \n    // Extract and clean up all article properties\n    const title = article.title || \"No title available\";\n    \n    // Extract abstract or try alternate property names\n    let abstract = \"No Abstract Available\";\n    if (article.abstractText) {\n      abstract = article.abstractText;\n    } else if (article.abstract) {\n      abstract = article.abstract;\n    } else if (article.description) {\n      abstract = article.description;\n    }\n    \n    // Get PMID - only add link if it's a valid PMID\n    let pmid = \"No PMID\";\n    if (article.pmid && article.pmid !== \"unknown\") {\n      pmid = `[PMID: ${article.pmid}](https://pubmed.ncbi.nlm.nih.gov/${article.pmid}/)`;\n    }\n    \n    // Get year - try different possible property names\n    let year = 0;\n    if (article.pubYear) {\n      year = parseInt(article.pubYear, 10) || 0;\n    } else if (article.year) {\n      year = parseInt(article.year, 10) || 0;\n    } else if (article.publicationYear) {\n      year = parseInt(article.publicationYear, 10) || 0;\n    }\n    \n    // Get DOI\n    const doi = article.doi ? `[DOI: ${article.doi}](https://doi.org/${article.doi})` : \"\";\n    \n    // Only include articles with valid titles and either a PMID or year\n    if (title !== \"No title available\" && (pmid !== \"No PMID\" || year > 0)) {\n      let articleText = `**${title}**\\n`;\n      articleText += `*Abstract:* ${abstract}\\n`;\n      \n      // Only show year if it's valid\n      const yearText = year > 0 ? `**Year:** ${year} | ` : \"\";\n      articleText += `${yearText}${pmid} ${doi}\\n`;\n      \n      extractedArticles.push(articleText);\n    }\n  });\n});\n\n// Return the results in expected format\nreturn [{\n  json: {\n    combinedText: extractedArticles.join(\"\\n\\n\")\n  }\n}];"
+      },
+      "id": "2654f0d1-a074-4f8c-a543-5411f91b48f6",
+      "name": "Code1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the idlist array from the input\nconst idList = items[0].json.esearchresult.idlist;\n\n// Return each ID as a separate item\nreturn idList.map(id => ({\n  json: {\n    pubmed_id: id\n  }\n}));"
+      },
+      "id": "ebcf1331-3505-4ab7-b423-f9d005891a2b",
+      "name": "Code",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Function to process PubMed XML data\nconst newItems = [];\n\nfor (const item of items) {\n  try {\n    // Get the XML string\n    const xmlString = item.json.data;\n    \n    // Parse the article data using regex\n    // Extract PMID\n    const pmidMatch = xmlString.match(/<PMID[^>]*>(\\d+)<\\/PMID>/);\n    const pmid = pmidMatch ? pmidMatch[1] : \"unknown\";\n    \n    // Extract title\n    const titleMatch = xmlString.match(/<ArticleTitle>(.*?)<\\/ArticleTitle>/s);\n    const title = titleMatch ? titleMatch[1].replace(/\\n/g, ' ').trim() : \"No title available\";\n    \n    // Extract journal\n    const journalMatch = xmlString.match(/<Title>(.*?)<\\/Title>/s);\n    const journal = journalMatch ? journalMatch[1].replace(/\\n/g, ' ').trim() : \"\";\n    \n    // Extract volume\n    const volumeMatch = xmlString.match(/<Volume>(.*?)<\\/Volume>/s);\n    const volume = volumeMatch ? volumeMatch[1].trim() : \"\";\n    \n    // Extract issue\n    const issueMatch = xmlString.match(/<Issue>(.*?)<\\/Issue>/s);\n    const issue = issueMatch ? issueMatch[1].trim() : \"\";\n    \n    // Extract year\n    const yearMatch = xmlString.match(/<PubDate>.*?<Year>(.*?)<\\/Year>/s);\n    const year = yearMatch ? yearMatch[1].trim() : \"\";\n    \n    // Extract month or season\n    const monthMatch = xmlString.match(/<PubDate>.*?<Month>(.*?)<\\/Month>/s);\n    const seasonMatch = xmlString.match(/<PubDate>.*?<Season>(.*?)<\\/Season>/s);\n    const monthOrSeason = monthMatch ? monthMatch[1].trim() : (seasonMatch ? seasonMatch[1].trim() : \"\");\n    \n    // Combine into publication date\n    const pubDate = monthOrSeason ? `${monthOrSeason} ${year}` : year;\n    \n    // Extract pagination\n    const pageMatch = xmlString.match(/<MedlinePgn>(.*?)<\\/MedlinePgn>/s);\n    const pages = pageMatch ? pageMatch[1].trim() : \"\";\n    \n    // Extract authors\n    const authors = [];\n    const authorMatches = [...xmlString.matchAll(/<Author[^>]*>.*?<LastName>(.*?)<\\/LastName>.*?<ForeName>(.*?)<\\/ForeName>.*?<\\/Author>/gs)];\n    authorMatches.forEach(match => {\n      if (match[1] && match[2]) {\n        authors.push(`${match[2]} ${match[1]}`);\n      }\n    });\n    \n    // Extract abstract\n    let abstract = \"No abstract available\";\n    const abstractMatch = xmlString.match(/<Abstract>(.*?)<\\/Abstract>/s);\n    if (abstractMatch) {\n      // Handle all AbstractText elements\n      const abstractTexts = [...abstractMatch[1].matchAll(/<AbstractText[^>]*>(.*?)<\\/AbstractText>/gs)];\n      if (abstractTexts.length > 0) {\n        abstract = abstractTexts.map(match => match[1].replace(/<[^>]+>/g, '')).join('\\n\\n');\n      }\n    }\n    \n    // Extract MeSH terms\n    const meshTerms = [];\n    const meshMatches = [...xmlString.matchAll(/<DescriptorName[^>]*>(.*?)<\\/DescriptorName>/gs)];\n    meshMatches.forEach(match => {\n      if (match[1]) {\n        meshTerms.push(match[1]);\n      }\n    });\n    \n    // Check for PMC ID\n    let pmcId = null;\n    const pmcMatch = xmlString.match(/<ArticleId IdType=\"pmc\">(PMC\\d+)<\\/ArticleId>/);\n    if (pmcMatch) {\n      pmcId = pmcMatch[1];\n    }\n    \n    // Create formatted text for binary conversion\n    const formattedText = `\nTitle: ${title}\n\nAuthors: ${authors.join(\", \")}\n\nJournal: ${journal} ${volume}${issue ? `(${issue})` : \"\"} ${pages}\n\nPublication Date: ${pubDate}\n\nPMID: ${pmid}\n\nURL: https://pubmed.ncbi.nlm.nih.gov/${pmid}/\n\nMeSH Terms: ${meshTerms.join(\", \")}\n\nAbstract:\n${abstract}\n\nNOTE: This document contains metadata and abstract of the article. The full text is not freely available through PubMed Central.\n`;\n    \n    // Convert to binary format\n    const binaryData = Buffer.from(formattedText).toString('base64');\n    \n    // Create filename based on PMID\n    const filename = `pubmed_${pmid}.txt`;\n    \n    // Add to return items\n    newItems.push({\n      json: {\n        pmid,\n        title,\n        authors,\n        journal,\n        volume,\n        issue,\n        pages,\n        pubDate,\n        abstract,\n        meshTerms,\n        pmcId,\n        source: \"PubMed\",\n        url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`\n      },\n      binary: {\n        data: {\n          data: binaryData,\n          mimeType: 'text/plain',\n          fileName: filename,\n          fileExtension: 'txt'\n        }\n      }\n    });\n  } catch (error) {\n    console.log('Error processing XML:', error.message);\n    // If error occurs, add basic error item\n    newItems.push({\n      json: {\n        error: error.message,\n        source: \"PubMed Error\",\n        data: item.json.data.substring(0, 100) + \"...\" // First 100 chars for debugging\n      }\n    });\n  }\n}\n\nreturn newItems;"
+      },
+      "id": "5d420b07-b873-4009-9a10-1aa514ba8d98",
+      "name": "Code2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "db",
+              "value": "pmc"
+            },
+            {
+              "name": "term",
+              "value": "psychiatry"
+            },
+            {
+              "name": "retmax",
+              "value": "10"
+            },
+            {
+              "name": "retmode",
+              "value": "json"
+            },
+            {
+              "name": "datetype",
+              "value": "pdat"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "=keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "resultType",
+              "value": "core"
+            },
+            {
+              "name": "pageSize",
+              "value": "10"
+            },
+            {
+              "name": "synonym",
+              "value": "TRUE"
+            },
+            {
+              "name": "db",
+              "value": "pmc"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "582a016d-5769-48ba-94f0-85c6e08c0c16",
+      "name": "HTTP Request2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        460
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "c10e4c89-9994-470d-beb6-aceda48a21c6",
+      "name": "Extract from File",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        940,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "pineconeIndex": {
+          "__rl": true,
+          "value": "sample1",
+          "mode": "list",
+          "cachedResultName": "sample1"
+        },
+        "options": {}
+      },
+      "id": "bad39593-bd51-434b-afb3-bec1671c77ee",
+      "name": "Pinecone Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1,
+      "position": [
+        2520,
+        140
+      ],
+      "credentials": {
+        "pineconeApi": {
+          "id": "MIkbC5GpBnYUfeQD",
+          "name": "data ingestion"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Embeddings HuggingFace Inference": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Test workflow’": {
+      "main": [
+        [
+          {
+            "node": "AWS S3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code2": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request2": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AWS S3": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "3deb2e9d-8d97-464f-898f-e82664c74559",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "367dd4dee824b82a6d0329632c200d1127606d701e89cdfd6547548eb95ec524"
+  },
+  "id": "hwq1cFhHnBFT4Ujj",
+  "tags": []
+}

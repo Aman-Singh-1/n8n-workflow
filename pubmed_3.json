@@ -1,0 +1,350 @@
+{
+  "name": "pubmed_3",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "619f6773-3299-460a-9015-8ea9d8b4715f",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        280,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "16edd448-16fd-4868-b783-9c5cb4f5dbfc",
+      "name": "Aggregate Results",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        2800,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "37d91ded-ef2c-4622-a22d-a7fd7d968f86",
+              "name": "response",
+              "value": "={{ $json.toJsonString() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "560b63ed-e540-4e38-b307-80015ad4f1ea",
+      "name": "Create Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2960,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"base_url\": \"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi\",\n  \"db\": \"pubmed\",\n  \"base_query\":  \"{{ $json.query }}\",\n  \"retmax\": 5\n}\n",
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "id": "e2b96ccc-ae1e-4906-abcd-5f0ec4d5be8f",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        680,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "6dda34f6-b148-4db0-a833-253d12422a23",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        980,
+        200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0ab9718c-55c1-48e5-b32f-3e9abc8111dc",
+      "name": "Replace Me",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1240,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{$json.base_url}}",
+        "sendQuery": true,
+        "specifyQuery": "json",
+        "jsonQuery": "={\n  \"db\": \"pubmed\",\n  \"term\": \"{{$json.base_query}}\",\n  \"retmax\": {{$json.retmax}},\n  \"retmode\": \"json\"\n}\n",
+        "options": {}
+      },
+      "id": "2cf87b15-0017-4594-b100-e91bb96e423a",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "async function main() {\n  // Sleep function using setTimeout wrapped in a Promise\n  function sleep(ms) {\n    return new Promise(resolve => setTimeout(resolve, ms));\n  }\n\n  \n  await sleep(4000);\n\n  // Return the modified response\n  return {\n    \"pmids\": $json.esearchresult.idlist\n  };\n}\n\n// Properly return the async function result in n8n\nreturn main();\n"
+      },
+      "id": "ad2b310e-5cca-46af-a192-b7b87d67d032",
+      "name": "Code",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "ce8949f3-769a-48c6-b6eb-ae9ab96ead7a",
+      "name": "Loop Over Items1",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2040,
+        220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "df2969b5-e6ea-4358-ab5d-16fed0cbcd3c",
+      "name": "Replace Me1",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2260,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
+        "sendQuery": true,
+        "specifyQuery": "json",
+        "jsonQuery": "={\n  \"db\": \"pubmed\",\n  \"id\": \"{{$json['pmids']}}\",\n  \"retmode\": \"xml\"\n}\n",
+        "options": {}
+      },
+      "id": "cf162785-ab3a-4b5d-820b-f4852bf06c6d",
+      "name": "HTTP Request1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2480,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "import xml.etree.ElementTree as ET\n\n# Get the input data from the first item in `items`\nxml_response = items[0][\"json\"][\"data\"]\n\n# Function to parse XML and extract metadata\ndef parse_metadata(xml_content):\n    root = ET.fromstring(xml_content)\n    metadata = []\n\n    for article in root.findall(\".//PubmedArticle\"):\n        article_data = {}\n        # PMID\n        article_data[\"PMID\"] = article.findtext(\".//PMID\", default=\"N/A\")\n        # Title\n        article_data[\"Title\"] = article.findtext(\".//ArticleTitle\", default=\"N/A\")\n        # Abstract\n        abstracts = article.findall(\".//AbstractText\")\n        article_data[\"Abstract\"] = \" \".join(a.text for a in abstracts if a.text) if abstracts else \"N/A\"\n        # Publication Date\n        pub_date = article.find(\".//PubDate\")\n        if pub_date is not None:\n            year = pub_date.findtext(\"Year\", default=\"\")\n            month = pub_date.findtext(\"Month\", default=\"\")\n            day = pub_date.findtext(\"Day\", default=\"\")\n            article_data[\"Publication Date\"] = f\"{year}-{month}-{day}\".strip(\"-\")\n        else:\n            article_data[\"Publication Date\"] = \"N/A\"\n\n        metadata.append(article_data)\n\n    return metadata\n\n# Parse the XML response\nmetadata = parse_metadata(xml_response)\n\n# Format the metadata into an array of dictionaries for n8n\noutput = [{\"json\": article} for article in metadata]\n\n# Return the output\nreturn output\n"
+      },
+      "id": "5f6f8212-e6c5-4775-8e34-4b2709073265",
+      "name": "Code2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2620,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract the input from previous node\nconst query = $json.query +\" AND (pediatric OR children)\"\n\n// Log the query for debugging\nconsole.log(\"Query received:\", query);\n\n// Return the correct format\nreturn [{ json: { query: query } }];\n"
+      },
+      "id": "a395b49c-0766-4b02-8ab9-1b084924d633",
+      "name": "Code1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        200
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Aggregate Results": {
+      "main": [
+        [
+          {
+            "node": "Create Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Replace Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace Me": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items1": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Replace Me1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace Me1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code2": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "f5d97c04-5709-4537-8a7e-6666ff8ed56c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "367dd4dee824b82a6d0329632c200d1127606d701e89cdfd6547548eb95ec524"
+  },
+  "id": "Te3q7630ogJtN1so",
+  "tags": []
+}
